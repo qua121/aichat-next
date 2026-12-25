@@ -28,7 +28,7 @@ use std::{
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, Command},
-    sync::oneshot,
+    sync::{oneshot, watch},
     time::timeout,
 };
 
@@ -516,6 +516,8 @@ struct StdioTransport {
     stdin: Arc<tokio::sync::Mutex<ChildStdin>>,
     waiting: Waiting,
     errors: Arc<Mutex<VecDeque<String>>>,
+    /// It changes when there will be no more errors.
+    errors_end: watch::Receiver<()>,
     _child: Child,
 }
 
@@ -581,9 +583,11 @@ impl StdioTransport {
                 waiting.lock().take();
             }
         });
+        let (errors_sender, errors_end) = watch::channel(());
         tokio::spawn({
             let errors = errors.clone();
             async move {
+                let _errors_sender = errors_sender; // until this task has ended
                 let mut lines = BufReader::new(stderr).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     debug!("MCP error output: {line}");
@@ -599,33 +603,35 @@ impl StdioTransport {
             stdin,
             waiting,
             errors,
+            errors_end,
             _child: child,
         })
     }
 
     async fn send(&self, message: &Value) -> Result<()> {
-        write_line(&self.stdin, message)
-            .await
-            .map_err(|_| self.has_ended())
+        match write_line(&self.stdin, message).await {
+            Ok(()) => Ok(()),
+            Err(_) => Err(self.has_ended().await),
+        }
     }
 
     async fn request(&self, id: i64, message: &Value) -> Result<Value> {
         let (sender, receiver) = oneshot::channel();
-        match self.waiting.lock().as_mut() {
-            Some(waiting) => waiting.insert(id, sender),
-            None => return Err(self.has_ended()),
-        };
-        if self.send(message).await.is_ok() {
-            if let Ok(answer) = receiver.await {
-                return Ok(answer);
-            }
+        if let Some(waiting) = self.waiting.lock().as_mut() {
+            waiting.insert(id, sender);
+        } // else the sender is gone, and there is nothing to receive
+        self.send(message).await?;
+        match receiver.await {
+            Ok(answer) => Ok(answer),
+            Err(_) => Err(self.has_ended().await),
         }
-        // for the last words
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        Err(self.has_ended())
     }
 
-    fn has_ended(&self) -> anyhow::Error {
+    /// Why there is no answer, with the last words of the program
+    async fn has_ended(&self) -> anyhow::Error {
+        // Something that it has started can keep its output open.
+        let mut end = self.errors_end.clone();
+        let _ = timeout(Duration::from_secs(2), end.changed()).await;
         let errors: Vec<String> = self.errors.lock().iter().cloned().collect();
         if errors.is_empty() {
             anyhow!("The program has ended")
