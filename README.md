@@ -4,7 +4,7 @@
 maintained continuation of [aichat](https://github.com/sigoden/aichat), which had its last
 release in July 2025.
 
-[![CI](https://github.com/@OWNER@/aichat-next/actions/workflows/ci.yaml/badge.svg)](https://github.com/@OWNER@/aichat-next/actions/workflows/ci.yaml)
+[![CI](https://github.com/qua121/aichat-next/actions/workflows/ci.yaml/badge.svg)](https://github.com/qua121/aichat-next/actions/workflows/ci.yaml)
 
 ![aichat-execute](https://github.com/user-attachments/assets/0c77e901-0da2-4151-aefc-a2af96bbb004)
 
@@ -41,10 +41,10 @@ sessions and agents work as they are.
 ## Install
 
 Get the program for Linux, macOS or Windows from the
-[releases](https://github.com/@OWNER@/aichat-next/releases/latest) and put it into your
+[releases](https://github.com/qua121/aichat-next/releases/latest) and put it into your
 `PATH`, or build it with [Rust](https://rustup.rs):
 
-    cargo install --locked --git https://github.com/@OWNER@/aichat-next
+    cargo install --locked --git https://github.com/qua121/aichat-next
 
 Package managers (`brew install aichat` and so on) have the original. Remove that one
 first, as the command has the same name.
@@ -220,15 +220,15 @@ The guides of the original still apply:
 Claude, an AI by Anthropic, writes the code, sorts the issues, and updates the models every
 month. The owner of the repository approves what is released. Changes to the requests for a
 provider are tested against its documentation and with fake servers, not with every real one,
-so please [tell us](https://github.com/@OWNER@/aichat-next/issues) if something is wrong.
+so please [tell us](https://github.com/qua121/aichat-next/issues) if something is wrong.
 
 If the original comes back to life, this project will offer it everything that is here.
 
 Also in this series:
 
-- [tmux-resurrect-next](https://github.com/@OWNER@/tmux-resurrect-next): your tmux sessions, back after a restart
-- [cmatrix-next](https://github.com/@OWNER@/cmatrix-next): the falling characters of "The Matrix" for your terminal
-- [stl-thumb-next](https://github.com/@OWNER@/stl-thumb-next): pictures of 3D models in the file manager
+- [tmux-resurrect-next](https://github.com/qua121/tmux-resurrect-next): your tmux sessions, back after a restart
+- [cmatrix-next](https://github.com/qua121/cmatrix-next): the falling characters of "The Matrix" for your terminal
+- [stl-thumb-next](https://github.com/qua121/stl-thumb-next): pictures of 3D models in the file manager
 
 ## Credits
 

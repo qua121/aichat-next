@@ -5,8 +5,8 @@ edition = "2021"
 authors = ["sigoden <sigoden@gmail.com>"]
 description = "All-in-one LLM CLI Tool"
 license = "MIT OR Apache-2.0"
-homepage = "https://github.com/@OWNER@/aichat-next"
-repository = "https://github.com/@OWNER@/aichat-next"
+homepage = "https://github.com/qua121/aichat-next"
+repository = "https://github.com/qua121/aichat-next"
 categories = ["command-line-utilities"]
 keywords = ["chatgpt", "llm", "cli", "ai", "repl"]
 
