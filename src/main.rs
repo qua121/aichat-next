@@ -193,10 +193,18 @@ async fn run(config: GlobalConfig, cli: Cli, text: Option<String>) -> Result<()>
         (text, cli.file.clone())
     } else {
         let prefix = extra_files.join(" ");
-        let adjusted_text = text.map(|t| {
-            let rest = t.strip_prefix(&prefix).unwrap_or(&t).trim_start().to_string();
-            if rest.is_empty() { None } else { Some(rest) }
-        }).flatten();
+        let adjusted_text = text.and_then(|t| {
+            let rest = t
+                .strip_prefix(&prefix)
+                .unwrap_or(&t)
+                .trim_start()
+                .to_string();
+            if rest.is_empty() {
+                None
+            } else {
+                Some(rest)
+            }
+        });
         let mut files = cli.file.clone();
         files.extend(extra_files);
         (adjusted_text, files)
@@ -306,7 +314,7 @@ async fn shell_execute(
 
             match answer_char {
                 'e' => {
-                    debug!("{} {:?}", shell.cmd, &[&shell.arg, &eval_str]);
+                    debug!("{} {:?}", shell.cmd, [&shell.arg, &eval_str]);
                     let code = run_command(&shell.cmd, &[&shell.arg, &eval_str], None)?;
                     if code == 0 && config.read().save_shell_history {
                         let _ = append_to_shell_history(&shell.name, &eval_str, code);

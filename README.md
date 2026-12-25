@@ -1,48 +1,111 @@
-# AIChat: All-in-one LLM CLI Tool
+# aichat-next
 
-[![CI](https://github.com/sigoden/aichat/actions/workflows/ci.yaml/badge.svg)](https://github.com/sigoden/aichat/actions/workflows/ci.yaml)
-[![Crates](https://img.shields.io/crates/v/aichat.svg)](https://crates.io/crates/aichat)
-[![Discord](https://img.shields.io/discord/1226737085453701222?label=Discord)](https://discord.gg/mr3ZZUB9hG)
+**Chat with any language model in your terminal, and let it use your tools.** This is the
+maintained continuation of [aichat](https://github.com/sigoden/aichat), which had its last
+release in July 2025.
 
-AIChat is an all-in-one LLM CLI tool featuring Shell Assistant, CMD & REPL Mode, RAG, AI Tools & Agents, and More. 
+[![CI](https://github.com/@OWNER@/aichat-next/actions/workflows/ci.yaml/badge.svg)](https://github.com/@OWNER@/aichat-next/actions/workflows/ci.yaml)
+
+![aichat-execute](https://github.com/user-attachments/assets/0c77e901-0da2-4151-aefc-a2af96bbb004)
+
+It is a drop-in replacement: the command is still `aichat`, and your configuration, roles,
+sessions and agents work as they are.
+
+## What is new
+
+- **[MCP servers](#mcp-servers)**, the most wanted feature ([#1346])
+- **Current models**: more than 400 from OpenAI, Anthropic, Google and others, with their
+  limits and prices. The list is updated every month, and `aichat --sync-models` gets it.
+  Settings that a model rejects, such as `temperature` for the newest ones, are not sent.
+- **`api_key: $NAME`** takes the key from an environment variable, and `ANTHROPIC_API_KEY`
+  works for Claude ([#1380], [#1409])
+- `--hide-thinking` shows only the answer ([#1444])
+- `extra_body` in a role sends anything else that a provider knows, such as the Google
+  search of Gemini ([#1491], [#1506])
+- `.export session` writes a session as Markdown ([#1453])
+- Tools work with Gemini 3 and later, and with everything that Bedrock offers ([#1561],
+  [#1542])
+
+[The changelog](CHANGELOG.md) has the rest.
+
+[#1346]: https://github.com/sigoden/aichat/issues/1346
+[#1380]: https://github.com/sigoden/aichat/pull/1380
+[#1409]: https://github.com/sigoden/aichat/pull/1409
+[#1444]: https://github.com/sigoden/aichat/pull/1444
+[#1453]: https://github.com/sigoden/aichat/issues/1453
+[#1491]: https://github.com/sigoden/aichat/pull/1491
+[#1506]: https://github.com/sigoden/aichat/issues/1506
+[#1542]: https://github.com/sigoden/aichat/issues/1542
+[#1561]: https://github.com/sigoden/aichat/issues/1561
 
 ## Install
 
-### Package Managers
+Get the program for Linux, macOS or Windows from the
+[releases](https://github.com/@OWNER@/aichat-next/releases/latest) and put it into your
+`PATH`, or build it with [Rust](https://rustup.rs):
 
-- **Rust Developers:** `cargo install aichat`
-- **Homebrew/Linuxbrew Users:** `brew install aichat`
-- **Pacman Users**: `pacman -S aichat`
-- **Windows Scoop Users:** `scoop install aichat`
-- **Android Termux Users:** `pkg install aichat`
+    cargo install --locked --git https://github.com/@OWNER@/aichat-next
 
-### Pre-built Binaries
+Package managers (`brew install aichat` and so on) have the original. Remove that one
+first, as the command has the same name.
 
-Download pre-built binaries for macOS, Linux, and Windows from [GitHub Releases](https://github.com/sigoden/aichat/releases), extract them, and add the `aichat` binary to your `$PATH`.
+Then start `aichat`. It asks for a provider and a key, and writes the configuration.
+[config.example.yaml](config.example.yaml) explains all settings. Models on your own
+computer work as well, with Ollama and everything else that has an API like OpenAI's.
 
-## Features
+## MCP servers
 
-### Multi-Providers
+[MCP](https://modelcontextprotocol.io) servers give a model tools: your files, a database, a
+browser, an issue tracker. Add them to the configuration (`aichat --info` shows where it is):
 
-Integrate seamlessly with over 20 leading LLM providers through a unified interface. Supported providers include OpenAI, Claude, Gemini (Google AI Studio), Ollama, Groq, Azure-OpenAI, VertexAI, Bedrock, Github Models, Mistral, Deepseek, AI21, XAI Grok, Cohere, Perplexity, Cloudflare, OpenRouter, Ernie, Qianwen, Moonshot, ZhipuAI, MiniMax, Deepinfra, VoyageAI, any OpenAI-Compatible API provider.
+```yaml
+use_tools: notes
+mcp_servers:
+  notes:
+    command: npx
+    args: ['-y', '@modelcontextprotocol/server-filesystem', '/home/me/notes']
+  github:
+    url: https://api.githubcopilot.com/mcp/
+    headers: { Authorization: 'Bearer ${GITHUB_TOKEN}' }
+```
 
-### CMD Mode
+```console
+$ aichat what did I write about the trip to Oslo
+Call mcp__notes__search_files {"path":"/home/me/notes","pattern":"**/*oslo*"}
+...
+```
 
-Explore powerful command-line functionalities with AIChat's CMD mode.
+- `use_tools` is a list of servers, of single tools (`mcp__github__search_issues`), or
+  `all`. Set it for everything, in a role, or for now: `.set use_tools notes,github`
+- `aichat --list-tools` shows all tools, `.info tools` those that are in use.
+- A server only starts when one of its tools is in use, so the others cost no time.
+- **aichat asks before a tool changes something**, that is, unless the server says that the
+  tool only reads. `confirm: true` asks always, `confirm: false` never. In a script, where
+  nobody can be asked, such a call is refused.
+- A server does not see your API keys. It gets the harmless variables of your environment
+  and those you list under `env`.
+- Servers that need a login in the browser (OAuth) are not supported yet. Many of them take a
+  token in the `headers` instead.
 
-![aichat-cmd](https://github.com/user-attachments/assets/6c58c549-1564-43cf-b772-e1c9fe91d19c)
+## All features
 
-### REPL Mode
+### Many providers
 
-Experience an interactive Chat-REPL with features like tab autocompletion, multi-line input support, history search, configurable keybindings, and custom REPL prompts.
+OpenAI, Claude, Gemini, Ollama, Groq, Azure OpenAI, Vertex AI, Bedrock, GitHub Models,
+Mistral, DeepSeek, AI21, xAI Grok, Cohere, Perplexity, Cloudflare, OpenRouter, Ernie, Qianwen,
+Moonshot, Zhipu AI, MiniMax, DeepInfra, Jina, Voyage AI, and every other one with an API like
+OpenAI's.
+
+### REPL
+
+A chat with completion, input of several lines, history and your own prompts.
 
 ![aichat-repl](https://github.com/user-attachments/assets/218fab08-cdae-4c3b-bcf8-39b6651f1362)
 
-### Shell Assistant
+### Shell assistant
 
-Elevate your command-line efficiency. Describe your tasks in natural language, and let AIChat transform them into precise shell commands. AIChat intelligently adjusts to your OS and shell environment.
-
-![aichat-execute](https://github.com/user-attachments/assets/0c77e901-0da2-4151-aefc-a2af96bbb004)
+`aichat -e` turns a description into a command for your system and shell, and runs it if you
+agree.
 
 ### Multi-Form Input
 
@@ -89,15 +152,9 @@ Integrate external documents into your LLM conversations for more accurate and c
 
 ### Function Calling
 
-Function calling supercharges LLMs by connecting them to external tools and data sources. This unlocks a world of possibilities, enabling LLMs to go beyond their core capabilities and tackle a wider range of tasks.
-
-We have created a new repository [https://github.com/sigoden/llm-functions](https://github.com/sigoden/llm-functions) to help you make the most of this feature.
-
-#### AI Tools & MCP
-
-Integrate external tools to automate tasks, retrieve information, and perform actions directly within your workflow.
-
-![aichat-tool](https://github.com/user-attachments/assets/7459a111-7258-4ef0-a2dd-624d0f1b4f92)
+Besides [MCP servers](#mcp-servers), a model can use functions that are written in Bash,
+JavaScript or Python. [llm-functions](https://github.com/sigoden/llm-functions) has many of
+them, and shows how to write your own.
 
 #### AI Agents (CLI version of OpenAI GPTs)
 
@@ -126,7 +183,7 @@ Test with curl:
 
 ```sh
 curl -X POST -H "Content-Type: application/json" -d '{
-  "model":"claude:claude-3-5-sonnet-20240620",
+  "model":"claude:claude-sonnet-5-6",
   "messages":[{"role":"user","content":"hello"}], 
   "stream":true
 }' http://127.0.0.1:8000/v1/chat/completions
@@ -144,29 +201,43 @@ A web platform to compare different LLMs side-by-side.
 
 ![aichat-llm-arena](https://github.com/user-attachments/assets/edabba53-a1ef-4817-9153-38542ffbfec6)
 
-## Custom Themes
-
-AIChat supports custom dark and light themes, which highlight response text and code blocks.
-
-![aichat-themes](https://github.com/sigoden/aichat/assets/4012553/29fa8b79-031e-405d-9caa-70d24fa0acf8)
-
 ## Documentation
 
-- [Chat-REPL Guide](https://github.com/sigoden/aichat/wiki/Chat-REPL-Guide)
-- [Command-Line Guide](https://github.com/sigoden/aichat/wiki/Command-Line-Guide)
-- [Role Guide](https://github.com/sigoden/aichat/wiki/Role-Guide)
-- [Macro Guide](https://github.com/sigoden/aichat/wiki/Macro-Guide)
-- [RAG Guide](https://github.com/sigoden/aichat/wiki/RAG-Guide)
-- [Environment Variables](https://github.com/sigoden/aichat/wiki/Environment-Variables)
-- [Configuration Guide](https://github.com/sigoden/aichat/wiki/Configuration-Guide)
-- [Custom Theme](https://github.com/sigoden/aichat/wiki/Custom-Theme)
-- [Custom REPL Prompt](https://github.com/sigoden/aichat/wiki/Custom-REPL-Prompt)
-- [FAQ](https://github.com/sigoden/aichat/wiki/FAQ)
+The guides of the original still apply:
+[REPL](https://github.com/sigoden/aichat/wiki/Chat-REPL-Guide),
+[command line](https://github.com/sigoden/aichat/wiki/Command-Line-Guide),
+[roles](https://github.com/sigoden/aichat/wiki/Role-Guide),
+[macros](https://github.com/sigoden/aichat/wiki/Macro-Guide),
+[RAG](https://github.com/sigoden/aichat/wiki/RAG-Guide),
+[environment variables](https://github.com/sigoden/aichat/wiki/Environment-Variables),
+[configuration](https://github.com/sigoden/aichat/wiki/Configuration-Guide),
+[themes](https://github.com/sigoden/aichat/wiki/Custom-Theme),
+[prompt](https://github.com/sigoden/aichat/wiki/Custom-REPL-Prompt),
+[questions](https://github.com/sigoden/aichat/wiki/FAQ).
 
-## License
+## Who maintains this
 
-Copyright (c) 2023-2025 aichat-developers.
+Claude, an AI by Anthropic, writes the code, sorts the issues, and updates the models every
+month. The owner of the repository approves what is released. Changes to the requests for a
+provider are tested against its documentation and with fake servers, not with every real one,
+so please [tell us](https://github.com/@OWNER@/aichat-next/issues) if something is wrong.
 
-AIChat is made available under the terms of either the MIT License or the Apache License 2.0, at your option.
+If the original comes back to life, this project will offer it everything that is here.
 
-See the LICENSE-APACHE and LICENSE-MIT files for license details.
+Also in this series:
+
+- [tmux-resurrect-next](https://github.com/@OWNER@/tmux-resurrect-next): your tmux sessions, back after a restart
+- [cmatrix-next](https://github.com/@OWNER@/cmatrix-next): the falling characters of "The Matrix" for your terminal
+- [stl-thumb-next](https://github.com/@OWNER@/stl-thumb-next): pictures of 3D models in the file manager
+
+## Credits
+
+aichat is by [sigoden](https://github.com/sigoden) and
+[many contributors](https://github.com/sigoden/aichat/graphs/contributors), and their history
+is part of this repository. Changes that were waiting there as pull requests came from alpo,
+Alex Cani, Curricane, Elioooon, feizhuzheng, Kyo Chou, ldelossa, octo-patch,
+syf2211, Tomas Kral, Yehonatan Zecharia and Yushuo Sun. The names of the MCP tools and the
+idea to ask before they are used are by Link Dupont. The data of the models is from
+[models.dev](https://models.dev).
+
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), as you like.

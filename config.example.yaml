@@ -6,6 +6,7 @@ top_p: null                      # Set default top-p parameter, with a range of 
 # ---- behavior ----
 stream: true                     # Controls whether to use the stream-style API.
 save: true                       # Indicates whether to persist the message
+hide_thinking: false             # Hides what a model thinks before it answers (<think>...</think>)
 keybindings: emacs               # Choose keybinding style (emacs, vi)
 editor: null                     # Editor for input buffer, roles, sessions, etc. Falls back to $VISUAL, then $EDITOR, then nano/notepad.
 wrap: no                         # Controls text wrapping (no, auto, <max-width>)
@@ -16,7 +17,24 @@ wrap_code: false                 # Enables or disables wrapping of code blocks
 function_calling: true           # Enables or disables function calling (Globally).
 mapping_tools:                   # Alias for a tool or toolset
   fs: 'fs_cat,fs_ls,fs_mkdir,fs_rm,fs_write'
-use_tools: null                  # Which tools to use by default. (e.g. 'fs,web_search')
+use_tools: null                  # Which tools to use by default: tools, aliases, or MCP servers. (e.g. 'fs,web_search')
+
+# ---- MCP servers ----
+# Their tools are used like the others: `use_tools: filesystem`, or a single one with
+# `use_tools: mcp__filesystem__read_file`. `aichat --list-tools` shows them. A server starts
+# when one of its tools is in use.
+mcp_servers: {}
+#  filesystem:
+#    command: npx                 # A program, with its arguments and more environment variables
+#    args: ['-y', '@modelcontextprotocol/server-filesystem', '/home/me/notes']
+#    env: { DEBUG: '1' }
+#  github:
+#    url: https://api.githubcopilot.com/mcp/  # or an address, with more headers
+#    headers: { Authorization: 'Bearer ${GITHUB_TOKEN}' }  # ${NAME} is an environment variable
+#    confirm: true                # Ask before every call. false: never. If it is not set, aichat
+#                                 # asks unless the server says that the tool only reads
+#    timeout: 60                  # Seconds to wait for an answer
+#    disabled: false
 
 # ---- prelude ----
 repl_prelude: null               # Set a default role or session for REPL mode (e.g. role:<name>, session:<name>, <session>:<role>)
@@ -82,8 +100,8 @@ right_prompt:
 serve_addr: 127.0.0.1:8000                  # Server listening address 
 user_agent: null                            # Set User-Agent HTTP header, use `auto` for aichat/<current-version>
 save_shell_history: true                    # Whether to save shell execution command to the history file
-# URL to sync model changes from, e.g., https://cdn.jsdelivr.net/gh/sigoden/aichat@main/models.yaml
-sync_models_url: https://raw.githubusercontent.com/sigoden/aichat/refs/heads/main/models.yaml
+# URL to sync model changes from (aichat --sync-models)
+sync_models_url: https://raw.githubusercontent.com/@OWNER@/aichat-next/refs/heads/main/models.yaml
 
 # ---- clients ----
 clients:
