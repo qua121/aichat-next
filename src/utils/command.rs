@@ -289,7 +289,8 @@ mod editor_tests {
 
     #[test]
     fn editor_program_exists_for_absolute_path() {
-        assert!(editor_program_exists("/bin/sh"));
+        let program = env::current_exe().unwrap().display().to_string();
+        assert!(editor_program_exists(&shell_words::quote(&program)));
         assert!(!editor_program_exists("/definitely/not/an/editor"));
     }
 
