@@ -226,19 +226,13 @@ macro_rules! impl_client_trait {
 macro_rules! config_get_fn {
     ($field_name:ident, $fn_name:ident) => {
         fn $fn_name(&self) -> anyhow::Result<String> {
-            let env_prefix = Self::name(&self.config);
-            let env_name =
-                format!("{}_{}", env_prefix, stringify!($field_name)).to_ascii_uppercase();
-            std::env::var(&env_name)
-                .ok()
-                .map($crate::client::trim_config_value)
-                .or_else(|| {
-                    self.config
-                        .$field_name
-                        .clone()
-                        .map($crate::client::trim_config_value)
-                })
-                .ok_or_else(|| anyhow::anyhow!("Miss '{}'", stringify!($field_name)))
+            $crate::client::find_config_value(
+                Self::NAME,
+                Self::name(&self.config),
+                stringify!($field_name),
+                self.config.$field_name.as_deref(),
+                |name| std::env::var(name).ok(),
+            )
         }
     };
 }

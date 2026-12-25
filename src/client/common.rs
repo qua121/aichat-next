@@ -7,7 +7,7 @@ use crate::{
     utils::*,
 };
 
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use fancy_regex::Regex;
 use indexmap::IndexMap;
 use inquire::{
@@ -680,22 +680,82 @@ fn prompt_input_string(
     Ok(text)
 }
 
-pub(crate) fn trim_config_value(value: String) -> String {
-    value.trim().to_string()
+/// Finds a setting like `api_key`: in the variable that the configuration names with `$NAME`,
+/// in the variable of the client (`OPENAI_API_KEY`), in the configuration, or in the variable
+/// that other programs use (`ANTHROPIC_API_KEY`).
+pub(crate) fn find_config_value(
+    client_type: &str,
+    client_name: &str,
+    field: &str,
+    value: Option<&str>,
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<String> {
+    let trimmed = |v: String| Some(v.trim().to_string()).filter(|v| !v.is_empty());
+    let env = |name: String| env(&name).and_then(trimmed);
+    let value = value.map(|v| v.to_string()).and_then(trimmed);
+    if let Some(name) = value.as_deref().and_then(|v| v.strip_prefix('$')) {
+        let name = name
+            .strip_prefix('{')
+            .and_then(|v| v.strip_suffix('}'))
+            .unwrap_or(name);
+        return env(name.to_string()).ok_or_else(|| {
+            anyhow!("The variable {name}, which the configuration names as '{field}', is not set")
+        });
+    }
+    env(format!("{client_name}_{field}").to_ascii_uppercase())
+        .or(value)
+        .or_else(|| match client_type {
+            "claude" => env(format!("anthropic_{field}").to_ascii_uppercase()),
+            _ => None,
+        })
+        .ok_or_else(|| anyhow!("Miss '{field}'"))
 }
 
 #[cfg(test)]
-mod trim_config_value_tests {
-    use super::trim_config_value;
+mod tests {
+    use super::*;
 
     #[test]
-    fn trims_leading_and_trailing_whitespace() {
-        assert_eq!(trim_config_value("sk-test\n".into()), "sk-test");
-        assert_eq!(trim_config_value("  sk-test  ".into()), "sk-test");
-    }
-
-    #[test]
-    fn preserves_internal_whitespace() {
-        assert_eq!(trim_config_value("sk test".into()), "sk test");
+    fn finds_config_values() {
+        let find = |client_type: &str, value: Option<&str>, variables: &[(&str, &str)]| {
+            let env = |name: &str| {
+                let variable = variables.iter().find(|(v, _)| *v == name);
+                variable.map(|(_, value)| value.to_string())
+            };
+            find_config_value(client_type, "mine", "api_key", value, env).ok()
+        };
+        let some = |v: &str| Some(v.to_string());
+        assert_eq!(find("openai", Some(" key\n"), &[]), some("key"));
+        assert_eq!(
+            find("openai", Some("key"), &[("MINE_API_KEY", "other\n")]),
+            some("other")
+        );
+        assert_eq!(
+            find(
+                "openai",
+                Some("$MY_KEY"),
+                &[("MY_KEY", "a"), ("MINE_API_KEY", "b")]
+            ),
+            some("a")
+        );
+        assert_eq!(
+            find("openai", Some("${MY_KEY}"), &[("MY_KEY", "a")]),
+            some("a")
+        );
+        assert_eq!(
+            find("openai", Some("$MY_KEY"), &[("MINE_API_KEY", "b")]),
+            None
+        );
+        assert_eq!(find("openai", None, &[("ANTHROPIC_API_KEY", "a")]), None);
+        assert_eq!(
+            find("claude", None, &[("ANTHROPIC_API_KEY", "a")]),
+            some("a")
+        );
+        // A key in the configuration is there on purpose.
+        assert_eq!(
+            find("claude", Some("key"), &[("ANTHROPIC_API_KEY", "a")]),
+            some("key")
+        );
+        assert_eq!(find("openai", Some(""), &[]), None);
     }
 }
