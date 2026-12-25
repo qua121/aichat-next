@@ -89,7 +89,10 @@ async fn markdown_stream_inner(
     let mut buffer_rows = 1;
     let mut full_buffer = String::new();
 
-    let columns = terminal::size()?.0;
+    let columns = match terminal::size()?.0 {
+        0 => 80, // unknown, for example in a pseudo terminal of a script
+        columns => columns,
+    };
 
     let mut spinner = Some(spawn_spinner("Generating"));
 
