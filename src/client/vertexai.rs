@@ -411,18 +411,19 @@ pub fn gemini_build_chat_completions_body(
     }
 
     if let Some(functions) = functions {
-        // Gemini doesn't support functions with parameters that have empty properties, so we need to patch it.
         let function_declarations: Vec<_> = functions
             .into_iter()
             .map(|function| {
-                if function.parameters.is_empty_properties() {
-                    json!({
-                        "name": function.name,
-                        "description": function.description,
-                    })
-                } else {
-                    json!(function)
+                let mut declaration = json!({
+                    "name": function.name,
+                    "description": function.description,
+                });
+                // Gemini rejects parameters without properties.
+                if function.has_parameters() {
+                    declaration["parameters"] =
+                        gemini_schema(&function.parameters, &function.parameters, 0);
                 }
+                declaration
             })
             .collect();
         body["tools"] = json!([{ "functionDeclarations": function_declarations }]);
@@ -539,6 +540,88 @@ fn default_adc_file() -> Option<PathBuf> {
     Some(path)
 }
 
+/// Gemini knows only a part of JSON schema, and rejects a request with anything else.
+fn gemini_schema(schema: &Value, root: &Value, depth: usize) -> Value {
+    const SAME: [&str; 8] = [
+        "description", "default", "minItems", "maxItems", "minimum", "maximum", "nullable", "title",
+    ];
+    if depth > 12 {
+        return json!({ "type": "object" }); // it contains itself
+    }
+    let convert = |v: &Value| gemini_schema(v, root, depth + 1);
+    if let Some(reference) = schema["$ref"].as_str() {
+        let target = reference.strip_prefix('#').and_then(|v| root.pointer(v));
+        return target.map_or_else(|| json!({ "type": "object" }), convert);
+    }
+    let mut output = json!({});
+    for part in schema["allOf"].as_array().into_iter().flatten() {
+        json_patch::merge(&mut output, &convert(part));
+    }
+    for key in SAME {
+        if let Some(value) = schema.get(key) {
+            output[key] = value.clone();
+        }
+    }
+    let mut any_of: Vec<Value> = ["anyOf", "oneOf"]
+        .iter()
+        .flat_map(|v| schema[*v].as_array().into_iter().flatten())
+        .map(convert)
+        .collect();
+    match &schema["type"] {
+        Value::String(v) if v != "null" => output["type"] = json!(v),
+        Value::Array(types) => {
+            let names: Vec<&Value> = types.iter().filter(|v| *v != "null").collect();
+            if names.len() < types.len() {
+                output["nullable"] = true.into();
+            }
+            match names.as_slice() {
+                [name] => output["type"] = (*name).clone(),
+                _ => any_of.extend(names.iter().map(|v| json!({ "type": v }))),
+            }
+        }
+        _ => {}
+    }
+    // {"type": "null"} as one of several has become empty
+    let count = any_of.len();
+    any_of.retain(|v| v.as_object().is_some_and(|v| !v.is_empty()));
+    if any_of.len() < count {
+        output["nullable"] = true.into();
+    }
+    if any_of.len() == 1 {
+        json_patch::merge(&mut output, &any_of[0]);
+    } else if any_of.len() > 1 {
+        output["anyOf"] = any_of.into();
+    }
+    if let Some("enum" | "date-time" | "float" | "double" | "int32" | "int64") = schema["format"].as_str() {
+        output["format"] = schema["format"].clone();
+    }
+    let values: Vec<Value> = match schema.get("const") {
+        Some(value) => vec![value.clone()],
+        None => schema["enum"].as_array().cloned().unwrap_or_default(),
+    };
+    if !values.is_empty() && values.iter().all(|v| v.is_string()) {
+        output["type"] = "string".into();
+        output["enum"] = values.into();
+    }
+    if let Some(properties) = schema["properties"].as_object() {
+        for (name, property) in properties {
+            output["properties"][name] = convert(property);
+        }
+        let is_known = |v: &&Value| v.as_str().is_some_and(|v| properties.contains_key(v));
+        let required: Vec<&Value> = schema["required"].as_array().into_iter().flatten().filter(is_known).collect();
+        if !required.is_empty() {
+            output["required"] = json!(required);
+        }
+    }
+    if output["type"] == "array" {
+        output["items"] = match &schema["items"] {
+            Value::Null | Value::Bool(_) => json!({ "type": "string" }),
+            items => convert(items),
+        };
+    }
+    output
+}
+
 fn strip_model_version(name: &str) -> &str {
     match name.split_once('@') {
         Some((v, _)) => v,
@@ -578,6 +661,7 @@ mod tests {
             top_p: None,
             functions: None,
             stream: false,
+            extra_body: None,
         };
 
         let request = gemini_build_chat_completions_body(data, &Model::default()).unwrap();
@@ -585,6 +669,47 @@ mod tests {
         assert_eq!(
             request["contents"][1]["parts"][0]["functionResponse"]["name"],
             "weather",
+        );
+    }
+
+    #[test]
+    fn schemas_for_gemini() {
+        let schema = json!({
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "additionalProperties": false,
+            "$defs": { "node": { "type": "object", "properties": { "next": { "$ref": "#/$defs/node" } } } },
+            "properties": {
+                "path": { "type": "string", "format": "uri", "description": "where" },
+                "mode": { "const": "fast" },
+                "level": { "type": "integer", "enum": [1, 2], "exclusiveMinimum": 0 },
+                "limit": { "type": ["integer", "null"], "default": 5 },
+                "filter": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "id": { "oneOf": [{ "type": "string" }, { "type": "integer" }] },
+                "tags": { "type": "array" },
+                "node": { "$ref": "#/$defs/node" },
+            },
+            "required": ["path", "gone"],
+        });
+        let mut output = gemini_schema(&schema, &schema, 0);
+        let node = output["properties"]["node"].take();
+        assert_eq!(node["properties"]["next"]["properties"]["next"]["type"], "object");
+        assert_eq!(
+            output,
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "description": "where", "type": "string" },
+                    "mode": { "type": "string", "enum": ["fast"] },
+                    "level": { "type": "integer" },
+                    "limit": { "default": 5, "nullable": true, "type": "integer" },
+                    "filter": { "nullable": true, "type": "string" },
+                    "id": { "anyOf": [{ "type": "string" }, { "type": "integer" }] },
+                    "tags": { "type": "array", "items": { "type": "string" } },
+                    "node": null,
+                },
+                "required": ["path"],
+            })
         );
     }
 }

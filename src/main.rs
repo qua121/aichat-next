@@ -2,6 +2,7 @@ mod cli;
 mod client;
 mod config;
 mod function;
+mod mcp;
 mod rag;
 mod render;
 mod repl;
@@ -18,8 +19,9 @@ use crate::client::{
 };
 use crate::config::{
     ensure_parent_exists, list_agents, load_env_file, macro_execute, Config, GlobalConfig, Input,
-    WorkingMode, CODE_ROLE, EXPLAIN_SHELL_ROLE, SHELL_ROLE, TEMP_SESSION_NAME,
+    RoleLike, WorkingMode, CODE_ROLE, EXPLAIN_SHELL_ROLE, SHELL_ROLE, TEMP_SESSION_NAME,
 };
+use crate::mcp::load_mcp_tools;
 use crate::render::render_error;
 use crate::repl::Repl;
 use crate::utils::*;
@@ -50,6 +52,7 @@ async fn main() -> Result<()> {
         || cli.list_agents
         || cli.list_rags
         || cli.list_macros
+        || cli.list_tools
         || cli.list_sessions;
     setup_logger(working_mode.is_serve())?;
     let config = Arc::new(RwLock::new(Config::init(working_mode, info_flag).await?));
@@ -92,6 +95,13 @@ async fn run(config: GlobalConfig, cli: Cli, text: Option<String>) -> Result<()>
     if cli.list_macros {
         let macros = Config::list_macros().join("\n");
         println!("{macros}");
+        return Ok(());
+    }
+    if cli.list_tools {
+        let mut role = config.read().extract_role();
+        role.set_use_tools(Some("all".into()));
+        load_mcp_tools(&config, &role, abort_signal.clone()).await?;
+        print!("{}", config.read().tools_info(&role));
         return Ok(());
     }
 

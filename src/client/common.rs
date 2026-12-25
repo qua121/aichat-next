@@ -3,6 +3,7 @@ use super::*;
 use crate::{
     config::{Config, GlobalConfig, Input},
     function::{eval_tool_calls, FunctionDeclaration, ToolCall, ToolResult},
+    mcp::load_mcp_tools,
     render::render_stream,
     utils::*,
 };
@@ -411,6 +412,7 @@ pub async fn call_chat_completions(
     client: &dyn Client,
     abort_signal: AbortSignal,
 ) -> Result<(String, Vec<ToolResult>)> {
+    load_mcp_tools(client.global_config(), input.role(), abort_signal.clone()).await?;
     let ret = abortable_run_with_spinner(
         client.chat_completions(input.clone()),
         "Generating",
@@ -435,7 +437,10 @@ pub async fn call_chat_completions(
                     client.global_config().read().print_markdown(&text)?;
                 }
             }
-            Ok((text, eval_tool_calls(client.global_config(), tool_calls)?))
+            Ok((
+                text,
+                eval_tool_calls(client.global_config(), tool_calls).await?,
+            ))
         }
         Err(err) => Err(err),
     }
@@ -446,6 +451,7 @@ pub async fn call_chat_completions_streaming(
     client: &dyn Client,
     abort_signal: AbortSignal,
 ) -> Result<(String, Vec<ToolResult>)> {
+    load_mcp_tools(client.global_config(), input.role(), abort_signal.clone()).await?;
     let (tx, rx) = unbounded_channel();
     let mut handler = SseHandler::new(tx, abort_signal.clone());
 
@@ -466,7 +472,10 @@ pub async fn call_chat_completions_streaming(
             if !text.is_empty() && !text.ends_with('\n') {
                 println!();
             }
-            Ok((text, eval_tool_calls(client.global_config(), tool_calls)?))
+            Ok((
+                text,
+                eval_tool_calls(client.global_config(), tool_calls).await?,
+            ))
         }
         Err(err) => {
             if !text.is_empty() {

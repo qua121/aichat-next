@@ -84,6 +84,9 @@ pub struct Cli {
     /// List all macros
     #[clap(long)]
     pub list_macros: bool,
+    /// List all tools, including those of the MCP servers
+    #[clap(long)]
+    pub list_tools: bool,
     /// Input text
     #[clap(trailing_var_arg = true)]
     text: Vec<String>,

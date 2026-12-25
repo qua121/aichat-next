@@ -15,6 +15,7 @@ use crate::client::{
     Model, ModelType, ProviderModels, OPENAI_COMPATIBLE_PROVIDERS,
 };
 use crate::function::{FunctionDeclaration, Functions, ToolResult};
+use crate::mcp::{McpServerConfig, McpState};
 use crate::rag::Rag;
 use crate::render::{MarkdownRender, RenderOptions};
 use crate::repl::{run_repl_command, split_args_text};
@@ -117,6 +118,7 @@ pub struct Config {
     pub function_calling: bool,
     pub mapping_tools: IndexMap<String, String>,
     pub use_tools: Option<String>,
+    pub mcp_servers: IndexMap<String, McpServerConfig>,
 
     pub repl_prelude: Option<String>,
     pub cmd_prelude: Option<String>,
@@ -161,6 +163,8 @@ pub struct Config {
     #[serde(skip)]
     pub functions: Functions,
     #[serde(skip)]
+    pub mcp: Arc<McpState>,
+    #[serde(skip)]
     pub working_mode: WorkingMode,
     #[serde(skip)]
     pub last_message: Option<LastMessage>,
@@ -194,6 +198,7 @@ impl Default for Config {
             function_calling: true,
             mapping_tools: Default::default(),
             use_tools: None,
+            mcp_servers: Default::default(),
 
             repl_prelude: None,
             cmd_prelude: None,
@@ -231,6 +236,7 @@ impl Default for Config {
 
             model: Default::default(),
             functions: Default::default(),
+            mcp: Default::default(),
             working_mode: WorkingMode::Cmd,
             last_message: None,
 
@@ -675,7 +681,10 @@ impl Config {
             }
             "function_calling" => {
                 let value = value.parse().with_context(|| "Invalid value")?;
-                if value && config.write().functions.is_empty() {
+                if value
+                    && config.read().functions.is_empty()
+                    && config.read().mcp_servers.is_empty()
+                {
                     bail!("Function calling cannot be enabled because no functions are installed.")
                 }
                 config.write().function_calling = value;
@@ -1703,17 +1712,23 @@ impl Config {
                 if use_tools == "all" {
                     tool_names.extend(declaration_names);
                 } else {
+                    let mut add = |item: &str| {
+                        if declaration_names.contains(item) {
+                            tool_names.insert(item.to_string());
+                        } else {
+                            // all tools of an MCP server
+                            let is_from = |v: &&FunctionDeclaration| {
+                                v.mcp.as_ref().is_some_and(|v| v.server == item)
+                            };
+                            let declarations = self.functions.declarations().iter();
+                            tool_names.extend(declarations.filter(is_from).map(|v| v.name.clone()));
+                        }
+                    };
                     for item in use_tools.split(',') {
                         let item = item.trim();
-                        if let Some(values) = self.mapping_tools.get(item) {
-                            tool_names.extend(
-                                values
-                                    .split(',')
-                                    .map(|v| v.to_string())
-                                    .filter(|v| declaration_names.contains(v)),
-                            )
-                        } else if declaration_names.contains(item) {
-                            tool_names.insert(item.to_string());
+                        match self.mapping_tools.get(item) {
+                            Some(values) => values.split(',').for_each(|v| add(v.trim())),
+                            None => add(item),
                         }
                     }
                 }
@@ -1756,6 +1771,24 @@ impl Config {
         } else {
             Some(functions)
         }
+    }
+
+    /// The tools that a role can use, one per line
+    pub fn tools_info(&self, role: &Role) -> String {
+        let functions = self.select_functions(role).unwrap_or_default();
+        let width = functions
+            .iter()
+            .map(|v| v.name.len())
+            .max()
+            .unwrap_or_default();
+        functions
+            .iter()
+            .map(|v| {
+                let description = v.description.trim().lines().next().unwrap_or_default();
+                let line = format!("{:width$}  {description}", v.name);
+                format!("{}\n", line.trim_end())
+            })
+            .collect()
     }
 
     pub fn editor(&self) -> Result<String> {
@@ -1863,6 +1896,7 @@ impl Config {
                     }
                     values.extend(self.functions.declarations().iter().map(|v| v.name.clone()));
                     values.extend(self.mapping_tools.keys().map(|v| v.to_string()));
+                    values.extend(self.mcp_servers.keys().map(|v| v.to_string()));
                     values
                         .into_iter()
                         .filter(|v| !ignores.contains(v.as_str()))

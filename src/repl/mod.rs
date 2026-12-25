@@ -11,6 +11,7 @@ use crate::config::{
     macro_execute, AgentVariables, AssertState, Config, GlobalConfig, Input, LastMessage,
     StateFlags,
 };
+use crate::mcp::load_mcp_tools;
 use crate::render::render_error;
 use crate::utils::{
     abortable_run_with_spinner, create_abort_signal, dimmed_text, set_text, temp_file, AbortSignal,
@@ -31,10 +32,15 @@ use std::{env, process};
 
 const MENU_NAME: &str = "completion_menu";
 
-static REPL_COMMANDS: LazyLock<[ReplCommand; 37]> = LazyLock::new(|| {
+static REPL_COMMANDS: LazyLock<[ReplCommand; 38]> = LazyLock::new(|| {
     [
         ReplCommand::new(".help", "Show this help guide", AssertState::pass()),
         ReplCommand::new(".info", "Show system info", AssertState::pass()),
+        ReplCommand::new(
+            ".info tools",
+            "Show the tools that are in use",
+            AssertState::pass(),
+        ),
         ReplCommand::new(
             ".edit config",
             "Modify configuration file",
@@ -413,6 +419,11 @@ pub async fn run_repl_command(
                 Some("agent") => {
                     let info = config.read().agent_info()?;
                     print!("{info}");
+                }
+                Some("tools") => {
+                    let role = config.read().extract_role();
+                    load_mcp_tools(config, &role, abort_signal.clone()).await?;
+                    print!("{}", config.read().tools_info(&role));
                 }
                 Some(_) => unknown_command()?,
                 None => {

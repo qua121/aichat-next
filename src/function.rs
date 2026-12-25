@@ -1,10 +1,10 @@
 use crate::{
     config::{Agent, Config, GlobalConfig},
+    mcp::{call_mcp_tool, McpTool},
     utils::*,
 };
 
 use anyhow::{anyhow, bail, Context, Result};
-use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -18,7 +18,10 @@ const PATH_SEP: &str = ";";
 #[cfg(not(windows))]
 const PATH_SEP: &str = ":";
 
-pub fn eval_tool_calls(config: &GlobalConfig, mut calls: Vec<ToolCall>) -> Result<Vec<ToolResult>> {
+pub async fn eval_tool_calls(
+    config: &GlobalConfig,
+    mut calls: Vec<ToolCall>,
+) -> Result<Vec<ToolResult>> {
     let mut output = vec![];
     if calls.is_empty() {
         return Ok(output);
@@ -29,7 +32,7 @@ pub fn eval_tool_calls(config: &GlobalConfig, mut calls: Vec<ToolCall>) -> Resul
     }
     let mut is_all_null = true;
     for call in calls {
-        let mut result = call.eval(config)?;
+        let mut result = call.eval(config).await?;
         if result.is_null() {
             result = json!("DONE");
         } else {
@@ -78,6 +81,10 @@ impl Functions {
         Ok(Self { declarations })
     }
 
+    pub fn extend(&mut self, declarations: Vec<FunctionDeclaration>) {
+        self.declarations.extend(declarations);
+    }
+
     pub fn find(&self, name: &str) -> Option<&FunctionDeclaration> {
         self.declarations.iter().find(|v| v.name == name)
     }
@@ -99,37 +106,20 @@ impl Functions {
 pub struct FunctionDeclaration {
     pub name: String,
     pub description: String,
-    pub parameters: JsonSchema,
+    /// A JSON schema
+    #[serde(default)]
+    pub parameters: Value,
     #[serde(skip_serializing, default)]
     pub agent: bool,
+    #[serde(skip)]
+    pub mcp: Option<McpTool>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct JsonSchema {
-    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
-    pub type_value: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub properties: Option<IndexMap<String, JsonSchema>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub items: Option<Box<JsonSchema>>,
-    #[serde(rename = "anyOf", skip_serializing_if = "Option::is_none")]
-    pub any_of: Option<Vec<JsonSchema>>,
-    #[serde(rename = "enum", skip_serializing_if = "Option::is_none")]
-    pub enum_value: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub required: Option<Vec<String>>,
-}
-
-impl JsonSchema {
-    pub fn is_empty_properties(&self) -> bool {
-        match &self.properties {
-            Some(v) => v.is_empty(),
-            None => true,
-        }
+impl FunctionDeclaration {
+    pub fn has_parameters(&self) -> bool {
+        self.parameters["properties"]
+            .as_object()
+            .is_some_and(|v| !v.is_empty())
     }
 }
 
@@ -173,26 +163,40 @@ impl ToolCall {
         }
     }
 
-    pub fn eval(&self, config: &GlobalConfig) -> Result<Value> {
-        let (call_name, cmd_name, mut cmd_args, envs) = match &config.read().agent {
-            Some(agent) => self.extract_call_config_from_agent(config, agent)?,
-            None => self.extract_call_config_from_config(config)?,
-        };
-
-        let json_data = if self.arguments.is_object() {
-            self.arguments.clone()
+    fn json_arguments(&self, call_name: &str) -> Result<Value> {
+        if self.arguments.is_object() {
+            Ok(self.arguments.clone())
         } else if let Some(arguments) = self.arguments.as_str() {
-            let arguments: Value = serde_json::from_str(arguments).map_err(|_| {
-                anyhow!("The call '{call_name}' has invalid arguments: {arguments}")
-            })?;
-            arguments
+            serde_json::from_str(arguments)
+                .map_err(|_| anyhow!("The call '{call_name}' has invalid arguments: {arguments}"))
         } else {
             bail!(
                 "The call '{call_name}' has invalid arguments: {}",
                 self.arguments
             );
+        }
+    }
+
+    pub async fn eval(&self, config: &GlobalConfig) -> Result<Value> {
+        let mcp_tool = config
+            .read()
+            .functions
+            .find(&self.name)
+            .and_then(|v| v.mcp.clone());
+        if let Some(tool) = mcp_tool {
+            let arguments = self.json_arguments(&self.name)?;
+            // The model can go on without the tool.
+            return Ok(call_mcp_tool(config, &self.name, &tool, arguments)
+                .await
+                .unwrap_or_else(|err| json!({ "error": format!("{err:#}") })));
+        }
+
+        let (call_name, cmd_name, mut cmd_args, envs) = match &config.read().agent {
+            Some(agent) => self.extract_call_config_from_agent(config, agent)?,
+            None => self.extract_call_config_from_config(config)?,
         };
 
+        let json_data = self.json_arguments(&call_name)?;
         cmd_args.push(json_data.to_string());
 
         let output = match run_llm_function(cmd_name, cmd_args, envs)? {
