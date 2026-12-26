@@ -3,7 +3,7 @@
 Numbers are issues and pull requests of
 [sigoden/aichat](https://github.com/sigoden/aichat/issues).
 
-### 0.31.0, unreleased
+### 0.31.0, 2026-12-26
 
 The first release as aichat-next. It continues aichat 0.30.0 and what was changed there until
 February 2026.
