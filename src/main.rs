@@ -56,11 +56,18 @@ async fn main() -> Result<()> {
         || cli.list_sessions;
     setup_logger(working_mode.is_serve())?;
     let config = Arc::new(RwLock::new(Config::init(working_mode, info_flag).await?));
-    if let Err(err) = run(config, cli, text).await {
-        render_error(err);
-        std::process::exit(1);
+    let mcp = config.read().mcp.clone();
+    let result = run(config, cli, text).await;
+    mcp.stop().await;
+    // On Windows, returning would wait for the output of everything that a server has
+    // started and that still runs.
+    match result {
+        Ok(()) => std::process::exit(0),
+        Err(err) => {
+            render_error(err);
+            std::process::exit(1)
+        }
     }
-    Ok(())
 }
 
 async fn run(config: GlobalConfig, cli: Cli, text: Option<String>) -> Result<()> {

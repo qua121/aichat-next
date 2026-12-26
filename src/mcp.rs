@@ -141,6 +141,19 @@ impl std::fmt::Debug for McpState {
     }
 }
 
+impl McpState {
+    /// Ends all servers.
+    pub async fn stop(&self) {
+        let clients: Vec<_> = self.clients.lock().drain().filter_map(|v| v.1).collect();
+        futures_util::future::join_all(clients.iter().map(|client| async move {
+            if let Transport::Stdio(stdio) = &client.transport {
+                stdio.stop().await;
+            }
+        }))
+        .await;
+    }
+}
+
 /// Starts the servers whose tools the role uses, unless they are running, and adds
 /// their tools to the functions. Servers that fail are reported once and left out.
 pub async fn load_mcp_tools(
@@ -509,16 +522,19 @@ fn answer_to_server(message: &Value) -> Option<Value> {
     })
 }
 
+/// Where a program listens, until it is told to end
+type Stdin = Arc<tokio::sync::Mutex<Option<ChildStdin>>>;
+
 /// Who waits for which answer. There is nothing to wait for when the program has ended.
 type Waiting = Arc<Mutex<Option<HashMap<i64, oneshot::Sender<Value>>>>>;
 
 struct StdioTransport {
-    stdin: Arc<tokio::sync::Mutex<ChildStdin>>,
+    stdin: Stdin,
     waiting: Waiting,
     errors: Arc<Mutex<VecDeque<String>>>,
     /// It changes when there will be no more errors.
     errors_end: watch::Receiver<()>,
-    _child: Child,
+    child: tokio::sync::Mutex<Child>,
 }
 
 impl StdioTransport {
@@ -557,7 +573,7 @@ impl StdioTransport {
         else {
             bail!("Cannot talk to '{program}'");
         };
-        let stdin = Arc::new(tokio::sync::Mutex::new(stdin));
+        let stdin = Arc::new(tokio::sync::Mutex::new(Some(stdin)));
         let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
         let errors = Arc::new(Mutex::new(VecDeque::new()));
 
@@ -604,7 +620,7 @@ impl StdioTransport {
             waiting,
             errors,
             errors_end,
-            _child: child,
+            child: tokio::sync::Mutex::new(child),
         })
     }
 
@@ -627,6 +643,15 @@ impl StdioTransport {
         }
     }
 
+    /// A program has to end when its input does. It gets a moment to do so.
+    async fn stop(&self) {
+        self.stdin.lock().await.take();
+        let mut child = self.child.lock().await;
+        if timeout(Duration::from_secs(1), child.wait()).await.is_err() {
+            let _ = child.start_kill();
+        }
+    }
+
     /// Why there is no answer, with the last words of the program
     async fn has_ended(&self) -> anyhow::Error {
         // Something that it has started can keep its output open.
@@ -641,8 +666,9 @@ impl StdioTransport {
     }
 }
 
-async fn write_line(stdin: &tokio::sync::Mutex<ChildStdin>, message: &Value) -> Result<()> {
+async fn write_line(stdin: &Stdin, message: &Value) -> Result<()> {
     let mut stdin = stdin.lock().await;
+    let stdin = stdin.as_mut().context("It was told to end")?;
     stdin.write_all(format!("{message}\n").as_bytes()).await?;
     stdin.flush().await?;
     Ok(())
