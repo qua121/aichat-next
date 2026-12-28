@@ -56,6 +56,18 @@ pub fn now_timestamp() -> i64 {
     chrono::Local::now().timestamp()
 }
 
+/// Variables such as AICHAT_MODEL still work, unless there is a PARLEY_MODEL.
+pub fn use_settings_of_aichat() {
+    for (key, value) in env::vars_os() {
+        if let Some(name) = key.to_str().and_then(|v| v.strip_prefix("AICHAT_")) {
+            let own = get_env_name(name);
+            if env::var_os(&own).is_none() {
+                env::set_var(own, value);
+            }
+        }
+    }
+}
+
 pub fn get_env_name(key: &str) -> String {
     format!("{}_{key}", env!("CARGO_CRATE_NAME"),).to_ascii_uppercase()
 }

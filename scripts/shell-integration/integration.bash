@@ -1,7 +1,7 @@
-_aichat_bash() {
+_parley_bash() {
     if [[ -n "$READLINE_LINE" ]]; then
-        READLINE_LINE=$(aichat -e "$READLINE_LINE")
+        READLINE_LINE=$(parley -e "$READLINE_LINE")
         READLINE_POINT=${#READLINE_LINE}
     fi
 }
-bind -x '"\ee": _aichat_bash'
+bind -x '"\ee": _parley_bash'

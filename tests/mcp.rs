@@ -191,7 +191,7 @@ impl Drop for Directory {
 
 fn run(name: &str, model: &Server, settings: Value) -> Output {
     let directory =
-        Directory(std::env::temp_dir().join(format!("aichat-test-{}-{name}", std::process::id())));
+        Directory(std::env::temp_dir().join(format!("parley-test-{}-{name}", std::process::id())));
     std::fs::create_dir_all(&directory.0).unwrap();
     let mut config = json!({
         "model": "fake:model",
@@ -209,9 +209,9 @@ fn run(name: &str, model: &Server, settings: Value) -> Output {
         config[key] = value.clone();
     }
     std::fs::write(directory.0.join("config.yaml"), config.to_string()).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_aichat"))
+    let output = Command::new(env!("CARGO_BIN_EXE_parley"))
         .arg("hello")
-        .env("AICHAT_CONFIG_DIR", &directory.0)
+        .env("PARLEY_CONFIG_DIR", &directory.0)
         .env("OPENAI_API_KEY", "secret")
         .env("NO_PROXY", "127.0.0.1")
         .stdin(Stdio::null())
@@ -398,4 +398,45 @@ fn a_server_that_fails_is_left_out() {
         stderr(&output)
     );
     assert!(stdout(&output).contains("It said: "));
+}
+
+#[test]
+fn settings_of_aichat_are_used() {
+    let directory = Directory(
+        std::env::temp_dir().join(format!("parley-test-{}-settings", std::process::id())),
+    );
+    let of_aichat = directory.0.join("aichat");
+    std::fs::create_dir_all(of_aichat.join("roles")).unwrap();
+    std::fs::write(of_aichat.join("roles/old.md"), "Be brief").unwrap();
+    std::fs::write(of_aichat.join("config.yaml"), "clients: []\n").unwrap();
+    let has_old_role = |variables: &[(&str, &str)]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_parley"))
+            .arg("--list-roles")
+            .env_remove("PARLEY_CONFIG_DIR")
+            .env_remove("AICHAT_CONFIG_DIR")
+            .env("XDG_CONFIG_HOME", &directory.0)
+            .envs(variables.iter().copied())
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", stderr(&output));
+        stdout(&output).lines().any(|v| v == "old")
+    };
+    assert!(has_old_role(&[]), "the directory of aichat");
+    let other = directory.0.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("config.yaml"), "clients: []\n").unwrap();
+    let other = other.to_str().unwrap();
+    assert!(
+        !has_old_role(&[("AICHAT_CONFIG_DIR", other)]),
+        "AICHAT_CONFIG_DIR"
+    );
+    let ours = ("PARLEY_CONFIG_DIR", of_aichat.to_str().unwrap());
+    assert!(
+        has_old_role(&[("AICHAT_CONFIG_DIR", other), ours]),
+        "PARLEY_CONFIG_DIR wins"
+    );
+    std::fs::create_dir_all(directory.0.join("parley")).unwrap();
+    std::fs::write(directory.0.join("parley/config.yaml"), "clients: []\n").unwrap();
+    assert!(!has_old_role(&[]), "a directory of its own wins");
 }

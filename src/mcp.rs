@@ -451,7 +451,7 @@ impl McpClient {
                 json!({
                     "protocolVersion": PROTOCOL_VERSION,
                     "capabilities": {},
-                    "clientInfo": { "name": "aichat", "version": env!("CARGO_PKG_VERSION") },
+                    "clientInfo": { "name": "termparley-ai", "version": env!("CARGO_PKG_VERSION") },
                 }),
             )
             .await?;
@@ -861,14 +861,14 @@ mod tests {
 
     #[test]
     fn expands_variables() {
-        std::env::set_var("AICHAT_TEST_TOKEN", "abc");
+        std::env::set_var("PARLEY_TEST_TOKEN", "abc");
         assert_eq!(
-            expand_variables("Bearer ${AICHAT_TEST_TOKEN}!").unwrap(),
+            expand_variables("Bearer ${PARLEY_TEST_TOKEN}!").unwrap(),
             "Bearer abc!"
         );
         assert_eq!(expand_variables("costs $5 {}").unwrap(), "costs $5 {}");
-        assert!(expand_variables("${AICHAT_TEST_MISSING}").is_err());
-        assert!(expand_variables("${AICHAT_TEST_TOKEN").is_err());
+        assert!(expand_variables("${PARLEY_TEST_MISSING}").is_err());
+        assert!(expand_variables("${PARLEY_TEST_TOKEN").is_err());
     }
 
     #[test]

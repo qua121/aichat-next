@@ -21,7 +21,7 @@ use_tools: null                  # Which tools to use by default: tools, aliases
 
 # ---- MCP servers ----
 # Their tools are used like the others: `use_tools: filesystem`, or a single one with
-# `use_tools: mcp__filesystem__read_file`. `aichat --list-tools` shows them. A server starts
+# `use_tools: mcp__filesystem__read_file`. `parley --list-tools` shows them. A server starts
 # when one of its tools is in use.
 mcp_servers: {}
 #  filesystem:
@@ -31,7 +31,7 @@ mcp_servers: {}
 #  github:
 #    url: https://api.githubcopilot.com/mcp/  # or an address, with more headers
 #    headers: { Authorization: 'Bearer ${GITHUB_TOKEN}' }  # ${NAME} is an environment variable
-#    confirm: true                # Ask before every call. false: never. If it is not set, aichat
+#    confirm: true                # Ask before every call. false: never. If it is not set, parley
 #                                 # asks unless the server says that the tool only reads
 #    timeout: 60                  # Seconds to wait for an answer
 #    disabled: false
@@ -89,7 +89,7 @@ document_loaders:
 
 # ---- apperence ----
 highlight: true                  # Controls syntax highlighting
-light_theme: false               # Activates a light color theme when true. env: AICHAT_LIGHT_THEME
+light_theme: false               # Activates a light color theme when true. env: PARLEY_LIGHT_THEME
 # Custom REPL left/right prompts, see https://github.com/sigoden/aichat/wiki/Custom-REPL-Prompt for more details
 left_prompt:
   '{color.green}{?session {?agent {agent}>}{session}{?role /}}{!session {?agent {agent}>}}{role}{?rag @{rag}}{color.cyan}{?session )}{!session >}{color.reset} '
@@ -98,10 +98,10 @@ right_prompt:
 
 # ---- misc ----
 serve_addr: 127.0.0.1:8000                  # Server listening address 
-user_agent: null                            # Set User-Agent HTTP header, use `auto` for aichat/<current-version>
+user_agent: null                            # Set User-Agent HTTP header, use `auto` for parley/<current-version>
 save_shell_history: true                    # Whether to save shell execution command to the history file
-# URL to sync model changes from (aichat --sync-models)
-sync_models_url: https://raw.githubusercontent.com/qua121/aichat-next/refs/heads/main/models.yaml
+# URL to sync model changes from (parley --sync-models)
+sync_models_url: https://raw.githubusercontent.com/qua121/termparley-ai/refs/heads/main/models.yaml
 
 # ---- clients ----
 clients:

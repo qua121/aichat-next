@@ -5,8 +5,9 @@ Numbers are issues and pull requests of
 
 ### 0.31.0, 2026-12-26
 
-The first release as aichat-next. It continues aichat 0.30.0 and what was changed there until
-February 2026.
+The first release of termparley-ai, which is built on aichat 0.30.0 and what was changed there
+until February 2026. The command is `parley`. It uses the configuration of aichat, if there is
+one, and variables such as `AICHAT_MODEL`.
 
 **New**
 

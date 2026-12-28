@@ -1,21 +1,21 @@
-# aichat-next
+# termparley-ai
 
-**Chat with any language model in your terminal, and let it use your tools.** This is the
-maintained continuation of [aichat](https://github.com/sigoden/aichat), which had its last
-release in July 2025.
+**Chat with any AI model in your terminal, and let it use your tools.** ChatGPT, Claude,
+Gemini, models on your own computer and many more, in one program. The command is `parley`.
 
-[![CI](https://github.com/qua121/aichat-next/actions/workflows/ci.yaml/badge.svg)](https://github.com/qua121/aichat-next/actions/workflows/ci.yaml)
+[![CI](https://github.com/qua121/termparley-ai/actions/workflows/ci.yaml/badge.svg)](https://github.com/qua121/termparley-ai/actions/workflows/ci.yaml)
 
 ![aichat-execute](https://github.com/user-attachments/assets/0c77e901-0da2-4151-aefc-a2af96bbb004)
 
-It is a drop-in replacement: the command is still `aichat`, and your configuration, roles,
-sessions and agents work as they are.
+termparley-ai is built on [aichat](https://github.com/sigoden/aichat), which had its last
+release in July 2025. The pictures here are from there, so they show its command, `aichat`.
+If you come from it, see [below](#if-you-use-aichat).
 
 ## What is new
 
 - **[MCP servers](#mcp-servers)**, the most wanted feature ([#1346])
 - **Current models**: more than 400 from OpenAI, Anthropic, Google and others, with their
-  limits and prices. The list is updated every month, and `aichat --sync-models` gets it.
+  limits and prices. The list is updated every month, and `parley --sync-models` gets it.
   Settings that a model rejects, such as `temperature` for the newest ones, are not sent.
 - **`api_key: $NAME`** takes the key from an environment variable, and `ANTHROPIC_API_KEY`
   works for Claude ([#1380], [#1409])
@@ -41,22 +41,25 @@ sessions and agents work as they are.
 ## Install
 
 Get the program for Linux, macOS or Windows from the
-[releases](https://github.com/qua121/aichat-next/releases/latest) and put it into your
+[releases](https://github.com/qua121/termparley-ai/releases/latest) and put it into your
 `PATH`, or build it with [Rust](https://rustup.rs):
 
-    cargo install --locked --git https://github.com/qua121/aichat-next
+    cargo install --locked --git https://github.com/qua121/termparley-ai
 
-Package managers (`brew install aichat` and so on) have the original. Remove that one
-first, as the command has the same name.
-
-Then start `aichat`. It asks for a provider and a key, and writes the configuration.
+Then start `parley`. It asks for a provider and a key, and writes the configuration.
 [config.example.yaml](config.example.yaml) explains all settings. Models on your own
 computer work as well, with Ollama and everything else that has an API like OpenAI's.
+
+### If you use aichat
+
+Both can be installed side by side. `parley` uses the configuration, roles, sessions and agents
+of aichat where they are, as long as it has no directory of its own, and variables such as
+`AICHAT_MODEL` work as `PARLEY_MODEL` does.
 
 ## MCP servers
 
 [MCP](https://modelcontextprotocol.io) servers give a model tools: your files, a database, a
-browser, an issue tracker. Add them to the configuration (`aichat --info` shows where it is):
+browser, an issue tracker. Add them to the configuration (`parley --info` shows where it is):
 
 ```yaml
 use_tools: notes
@@ -70,16 +73,16 @@ mcp_servers:
 ```
 
 ```console
-$ aichat what did I write about the trip to Oslo
+$ parley what did I write about the trip to Oslo
 Call mcp__notes__search_files {"path":"/home/me/notes","pattern":"**/*oslo*"}
 ...
 ```
 
 - `use_tools` is a list of servers, of single tools (`mcp__github__search_issues`), or
   `all`. Set it for everything, in a role, or for now: `.set use_tools notes,github`
-- `aichat --list-tools` shows all tools, `.info tools` those that are in use.
+- `parley --list-tools` shows all tools, `.info tools` those that are in use.
 - A server only starts when one of its tools is in use, so the others cost no time.
-- **aichat asks before a tool changes something**, that is, unless the server says that the
+- **It asks before a tool changes something**, that is, unless the server says that the
   tool only reads. `confirm: true` asks always, `confirm: false` never. In a script, where
   nobody can be asked, such a call is refused.
 - A server does not see your API keys. It gets the harmless variables of your environment
@@ -104,7 +107,7 @@ A chat with completion, input of several lines, history and your own prompts.
 
 ### Shell assistant
 
-`aichat -e` turns a description into a command for your system and shell, and runs it if you
+`parley -e` turns a description into a command for your system and shell, and runs it if you
 agree.
 
 ### Multi-Form Input
@@ -113,14 +116,14 @@ Accept diverse input forms such as stdin, local files and directories, and remot
 
 | Input             | CMD                                  | REPL                             |
 | ----------------- | ------------------------------------ | -------------------------------- |
-| CMD               | `aichat hello`                       |                                  |
-| STDIN             | `cat data.txt \| aichat`             |                                  |
+| CMD               | `parley hello`                       |                                  |
+| STDIN             | `cat data.txt \| parley`             |                                  |
 | Last Reply        |                                      | `.file %%`                       |
-| Local files       | `aichat -f image.png -f data.txt`    | `.file image.png data.txt`       |
-| Local directories | `aichat -f dir/`                     | `.file dir/`                     |
-| Remote URLs       | `aichat -f https://example.com`      | `.file https://example.com`      |
-| External commands | ```aichat -f '`git diff`'```         | ```.file `git diff` ```          |
-| Combine Inputs    | `aichat -f dir/ -f data.txt explain` | `.file dir/ data.txt -- explain` |
+| Local files       | `parley -f image.png -f data.txt`    | `.file image.png data.txt`       |
+| Local directories | `parley -f dir/`                     | `.file dir/`                     |
+| Remote URLs       | `parley -f https://example.com`      | `.file https://example.com`      |
+| External commands | ```parley -f '`git diff`'```         | ```.file `git diff` ```          |
+| Combine Inputs    | `parley -f dir/ -f data.txt explain` | `.file dir/ data.txt -- explain` |
 
 ### Role
 
@@ -164,10 +167,10 @@ AI Agent = Instructions (Prompt) + Tools (Function Callings) + Documents (RAG).
 
 ### Local Server Capabilities
 
-AIChat includes a lightweight built-in HTTP server for easy deployment.
+It includes a lightweight built-in HTTP server for easy deployment.
 
 ```
-$ aichat --serve
+$ parley --serve
 Chat Completions API: http://127.0.0.1:8000/v1/chat/completions
 Embeddings API:       http://127.0.0.1:8000/v1/embeddings
 Rerank API:           http://127.0.0.1:8000/v1/rerank
@@ -220,15 +223,15 @@ The guides of the original still apply:
 Claude, an AI by Anthropic, writes the code, sorts the issues, and updates the models every
 month. The owner of the repository approves what is released. Changes to the requests for a
 provider are tested against its documentation and with fake servers, not with every real one,
-so please [tell us](https://github.com/qua121/aichat-next/issues) if something is wrong.
+so please [tell us](https://github.com/qua121/termparley-ai/issues) if something is wrong.
 
 If the original comes back to life, this project will offer it everything that is here.
 
 Also in this series:
 
-- [tmux-resurrect-next](https://github.com/qua121/tmux-resurrect-next): your tmux sessions, back after a restart
-- [cmatrix-next](https://github.com/qua121/cmatrix-next): the falling characters of "The Matrix" for your terminal
-- [stl-thumb-next](https://github.com/qua121/stl-thumb-next): pictures of 3D models in the file manager
+- [tmux-encore](https://github.com/qua121/tmux-encore): your tmux sessions, back after a restart
+- [kanafall](https://github.com/qua121/kanafall): the falling characters of "The Matrix" for your terminal
+- [meshglance](https://github.com/qua121/meshglance): pictures of 3D models in the file manager
 
 ## Credits
 

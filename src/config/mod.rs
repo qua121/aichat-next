@@ -67,7 +67,7 @@ const CLIENTS_FIELD: &str = "clients";
 const SERVE_ADDR: &str = "127.0.0.1:8000";
 
 const SYNC_MODELS_URL: &str =
-    "https://raw.githubusercontent.com/qua121/aichat-next/refs/heads/main/models.yaml";
+    "https://raw.githubusercontent.com/qua121/termparley-ai/refs/heads/main/models.yaml";
 
 const SUMMARIZE_PROMPT: &str =
     "Summarize the discussion briefly in 200 words or less to use as a prompt for future context.";
@@ -297,11 +297,19 @@ impl Config {
     pub fn config_dir() -> PathBuf {
         if let Ok(v) = env::var(get_env_name("config_dir")) {
             PathBuf::from(v)
-        } else if let Ok(v) = env::var("XDG_CONFIG_HOME") {
-            PathBuf::from(v).join(env!("CARGO_CRATE_NAME"))
         } else {
-            let dir = dirs::config_dir().expect("No user's config directory");
-            dir.join(env!("CARGO_CRATE_NAME"))
+            let dir = match env::var("XDG_CONFIG_HOME") {
+                Ok(v) => PathBuf::from(v),
+                Err(_) => dirs::config_dir().expect("No user's config directory"),
+            };
+            // Someone who comes from aichat keeps the configuration, roles and sessions.
+            let own = dir.join(env!("CARGO_CRATE_NAME"));
+            let of_aichat = dir.join("aichat");
+            if !own.exists() && of_aichat.is_dir() {
+                of_aichat
+            } else {
+                own
+            }
         }
     }
 
@@ -1581,7 +1589,7 @@ impl Config {
         if !agent_config_path.exists() {
             std::fs::write(
                 &agent_config_path,
-                "# see https://github.com/qua121/aichat-next/blob/main/config.agent.example.yaml\n",
+                "# see https://github.com/qua121/termparley-ai/blob/main/config.agent.example.yaml\n",
             )
             .with_context(|| format!("Failed to write to '{}'", agent_config_path.display()))?;
         }
@@ -2710,7 +2718,7 @@ async fn create_config_file(config_path: &Path) -> Result<()> {
 
     let config_data = serde_yaml::to_string(&config).with_context(|| "Failed to create config")?;
     let config_data = format!(
-        "# see https://github.com/qua121/aichat-next/blob/main/config.example.yaml\n\n{config_data}"
+        "# see https://github.com/qua121/termparley-ai/blob/main/config.example.yaml\n\n{config_data}"
     );
 
     ensure_parent_exists(config_path)?;

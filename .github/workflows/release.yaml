@@ -49,16 +49,16 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
       - run: cargo build --locked --release --target "$TARGET"
       - run: |
-          name="aichat-$GITHUB_REF_NAME-$TARGET"
+          name="termparley-ai-$GITHUB_REF_NAME-$TARGET"
           mkdir "$name"
           cp README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "$name/"
           cp -r scripts/completions scripts/shell-integration "$name/"
           if [ "$RUNNER_OS" = Windows ]; then
-            cp "target/$TARGET/release/aichat.exe" "$name/"
+            cp "target/$TARGET/release/parley.exe" "$name/"
             7z a "$name.zip" "$name" >/dev/null
             gh release upload "$GITHUB_REF_NAME" "$name.zip"
           else
-            cp "target/$TARGET/release/aichat" "$name/"
+            cp "target/$TARGET/release/parley" "$name/"
             tar czf "$name.tar.gz" "$name"
             gh release upload "$GITHUB_REF_NAME" "$name.tar.gz"
           fi

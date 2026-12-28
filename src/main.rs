@@ -35,7 +35,9 @@ use std::{env, process, sync::Arc};
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    use_settings_of_aichat();
     load_env_file()?;
+    use_settings_of_aichat(); // that file can have more of them
     let cli = Cli::parse();
     let text = cli.text()?;
     let working_mode = if cli.serve.is_some() {

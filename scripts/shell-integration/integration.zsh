@@ -1,11 +1,11 @@
-_aichat_zsh() {
+_parley_zsh() {
     if [[ -n "$BUFFER" ]]; then
         local _old=$BUFFER
         BUFFER+="⌛"
         zle -I && zle redisplay
-        BUFFER=$(aichat -e "$_old")
+        BUFFER=$(parley -e "$_old")
         zle end-of-line
     fi
 }
-zle -N _aichat_zsh
-bindkey '\ee' _aichat_zsh
+zle -N _parley_zsh
+bindkey '\ee' _parley_zsh
